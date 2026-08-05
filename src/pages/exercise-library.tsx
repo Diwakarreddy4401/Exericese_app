@@ -14,11 +14,8 @@ import { cn, fileToBlob } from "@/lib/utils";
 
 type ExerciseForm = {
   name: string;
-  category: string;
   difficulty: Difficulty;
-  equipment: string;
   targetMuscle: string;
-  secondaryMuscles: string;
   instructions: string;
   defaultSets: number;
   defaultReps?: number;
@@ -31,11 +28,8 @@ type ExerciseForm = {
 
 const emptyValues: ExerciseForm = {
   name: "",
-  category: "Strength",
   difficulty: "Beginner",
-  equipment: "Bodyweight",
   targetMuscle: "",
-  secondaryMuscles: "",
   instructions: "",
   defaultSets: 3,
   defaultReps: 10,
@@ -56,11 +50,8 @@ function listFromCsv(value: string) {
 function formFromExercise(exercise: Exercise): ExerciseForm {
   return {
     name: exercise.name,
-    category: exercise.category,
     difficulty: exercise.difficulty,
-    equipment: exercise.equipment,
     targetMuscle: exercise.targetMuscle,
-    secondaryMuscles: exercise.secondaryMuscles.join(", "),
     instructions: exercise.instructions,
     defaultSets: exercise.defaultSets,
     defaultReps: exercise.defaultReps,
@@ -76,27 +67,20 @@ export function ExerciseLibrary() {
   const exercises = useLiveQuery(() => db.exercises.filter((exercise) => !exercise.isArchived).toArray(), []);
   const [editing, setEditing] = useState<Exercise | undefined>();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
-  const [equipment, setEquipment] = useState("all");
   const [difficulty, setDifficulty] = useState("all");
   const { register, handleSubmit, reset } = useForm<ExerciseForm>({ defaultValues: emptyValues });
 
   const filtered = useMemo(() => {
     return (exercises ?? []).filter((exercise) => {
-      const haystack = [exercise.name, exercise.category, exercise.equipment, exercise.targetMuscle, ...exercise.tags]
+      const haystack = [exercise.name, exercise.targetMuscle, ...exercise.tags]
         .join(" ")
         .toLowerCase();
       return (
         haystack.includes(query.toLowerCase()) &&
-        (category === "all" || exercise.category === category) &&
-        (equipment === "all" || exercise.equipment === equipment) &&
         (difficulty === "all" || exercise.difficulty === difficulty)
       );
     });
-  }, [category, difficulty, equipment, exercises, query]);
-
-  const categories = Array.from(new Set((exercises ?? []).map((exercise) => exercise.category))).sort();
-  const equipmentOptions = Array.from(new Set((exercises ?? []).map((exercise) => exercise.equipment))).sort();
+  }, [difficulty, exercises, query]);
 
   async function onSubmit(values: ExerciseForm) {
     const now = new Date().toISOString();
@@ -104,11 +88,11 @@ export function ExerciseLibrary() {
     const payload: Exercise = {
       id: editing?.id,
       name: values.name.trim(),
-      category: values.category.trim(),
+      category: editing?.category ?? "",
       difficulty: values.difficulty,
-      equipment: values.equipment.trim(),
+      equipment: editing?.equipment ?? "",
       targetMuscle: values.targetMuscle.trim(),
-      secondaryMuscles: listFromCsv(values.secondaryMuscles),
+      secondaryMuscles: editing?.secondaryMuscles ?? [],
       instructions: values.instructions.trim(),
       defaultSets: Number(values.defaultSets) || 1,
       defaultReps: values.defaultReps ? Number(values.defaultReps) : undefined,
@@ -163,10 +147,6 @@ export function ExerciseLibrary() {
               <Input {...register("name", { required: true })} placeholder="Push-up" />
             </Field>
             <Field>
-              <Label>Category</Label>
-              <Input {...register("category", { required: true })} placeholder="Strength" />
-            </Field>
-            <Field>
               <Label>Difficulty</Label>
               <Select {...register("difficulty")}>
                 <option>Beginner</option>
@@ -175,16 +155,8 @@ export function ExerciseLibrary() {
               </Select>
             </Field>
             <Field>
-              <Label>Equipment</Label>
-              <Input {...register("equipment", { required: true })} placeholder="Dumbbells, mat, bodyweight" />
-            </Field>
-            <Field>
               <Label>Target Muscle</Label>
               <Input {...register("targetMuscle", { required: true })} placeholder="Chest" />
-            </Field>
-            <Field>
-              <Label>Secondary Muscles</Label>
-              <Input {...register("secondaryMuscles")} placeholder="Shoulders, triceps" />
             </Field>
             <Field>
               <Label>Sets</Label>
@@ -238,23 +210,11 @@ export function ExerciseLibrary() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <div className="relative md:col-span-1">
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" />
         </div>
-        <Select value={category} onChange={(event) => setCategory(event.target.value)}>
-          <option value="all">All categories</option>
-          {categories.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </Select>
-        <Select value={equipment} onChange={(event) => setEquipment(event.target.value)}>
-          <option value="all">All equipment</option>
-          {equipmentOptions.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </Select>
         <Select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
           <option value="all">All difficulties</option>
           <option>Beginner</option>
@@ -273,9 +233,7 @@ export function ExerciseLibrary() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-bold">{exercise.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {exercise.category} • {exercise.equipment}
-                      </p>
+                      <p className="text-sm text-muted-foreground">{exercise.targetMuscle}</p>
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => void toggleFavorite(exercise)}>
                       <Heart className={cn("h-4 w-4", exercise.isFavorite && "fill-primary text-primary")} />

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Download, RotateCcw, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -10,9 +11,21 @@ import { useAppStore } from "@/store/app-store";
 
 const accents = [
   { label: "Teal", value: "160 84% 39%" },
-  { label: "Red", value: "0 72% 51%" },
+  { label: "Violet", value: "263 70% 58%" },
   { label: "Blue", value: "217 91% 60%" },
-  { label: "Gold", value: "39 96% 48%" }
+  { label: "Sky", value: "199 89% 48%" },
+  { label: "Cyan", value: "189 94% 43%" },
+  { label: "Emerald", value: "152 76% 40%" },
+  { label: "Lime", value: "84 85% 38%" },
+  { label: "Gold", value: "39 96% 48%" },
+  { label: "Amber", value: "27 98% 54%" },
+  { label: "Orange", value: "21 90% 52%" },
+  { label: "Red", value: "0 72% 51%" },
+  { label: "Rose", value: "350 89% 60%" },
+  { label: "Pink", value: "330 81% 60%" },
+  { label: "Fuchsia", value: "292 84% 61%" },
+  { label: "Indigo", value: "239 84% 67%" },
+  { label: "Slate", value: "215 25% 45%" },
 ];
 
 function readFile(file: File) {
@@ -28,6 +41,18 @@ export function Settings() {
   const settings = useAppStore((state) => state.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const hydrateSettings = useAppStore((state) => state.hydrateSettings);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    function loadVoices() {
+      const list = window.speechSynthesis.getVoices();
+      if (list.length) setVoices(list);
+    }
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    return () => { window.speechSynthesis.onvoiceschanged = null; };
+  }, []);
 
   async function handleExport() {
     const json = await exportDatabase();
@@ -117,6 +142,37 @@ export function Settings() {
               <option value="imperial">Imperial</option>
             </Select>
           </Field>
+          {voices.length > 0 && (
+            <Field>
+              <Label>Coach Voice</Label>
+              <Select
+                value={settings.voiceName ?? ""}
+                onChange={(event) => void updateSettings({ voiceName: event.target.value || undefined })}
+              >
+                <option value="">System default</option>
+                {voices
+                  .filter((v) => v.lang.startsWith("en"))
+                  .map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name}{v.localService ? " ✓" : " ☁"}
+                    </option>
+                  ))}
+                {voices.some((v) => !v.lang.startsWith("en")) && (
+                  <>
+                    <option disabled>── Other languages ──</option>
+                    {voices
+                      .filter((v) => !v.lang.startsWith("en"))
+                      .map((v) => (
+                        <option key={v.name} value={v.name}>
+                          {v.name} ({v.lang}){v.localService ? " ✓" : " ☁"}
+                        </option>
+                      ))}
+                  </>
+                )}
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">✓ = offline local &nbsp; ☁ = requires internet</p>
+            </Field>
+          )}
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
               <p className="font-semibold">Keep screen awake</p>

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, BarChart3, Dumbbell, History, Home, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { Activity, Dumbbell, History, Home, Settings as SettingsIcon } from "lucide-react";
 import { useAppStore } from "@/store/app-store";
 import { Dashboard } from "@/pages/dashboard";
 import { ExerciseLibrary } from "@/pages/exercise-library";
@@ -9,9 +9,7 @@ import { PlanEditor } from "@/pages/plan-editor";
 import { Plans } from "@/pages/plans";
 import { WorkoutPlayer } from "@/pages/workout-player";
 import { WorkoutHistory } from "@/pages/workout-history";
-import { Stats } from "@/pages/stats";
 import { Settings } from "@/pages/settings";
-import { Progress } from "@/pages/progress";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -19,8 +17,6 @@ const navItems = [
   { to: "/exercises", label: "Library", icon: Dumbbell },
   { to: "/plans", label: "Plans", icon: Activity },
   { to: "/history", label: "History", icon: History },
-  { to: "/stats", label: "Stats", icon: BarChart3 },
-  { to: "/progress", label: "Progress", icon: TrendingUp },
   { to: "/settings", label: "Settings", icon: SettingsIcon }
 ];
 
@@ -69,15 +65,13 @@ export default function App() {
           <Route path="/plans/:planId" element={<PageFrame><PlanEditor /></PageFrame>} />
           <Route path="/workout/:planId" element={<WorkoutPlayer />} />
           <Route path="/history" element={<PageFrame><WorkoutHistory /></PageFrame>} />
-          <Route path="/stats" element={<PageFrame><Stats /></PageFrame>} />
-          <Route path="/progress" element={<PageFrame><Progress /></PageFrame>} />
           <Route path="/settings" element={<PageFrame><Settings /></PageFrame>} />
         </Routes>
       </AnimatePresence>
 
       {!isPlayer && (
         <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/96 px-2 safe-bottom shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur">
-          <div className="mx-auto grid max-w-5xl grid-cols-7">
+          <div className="mx-auto grid max-w-5xl grid-cols-5">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}

@@ -81,6 +81,7 @@ export interface Settings {
   units: UnitSystem;
   keepScreenAwake: boolean;
   customAccent?: string;
+  voiceName?: string;
 }
 
 export interface PlanWithExercises extends WorkoutPlan {

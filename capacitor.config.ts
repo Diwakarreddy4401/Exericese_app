@@ -1,9 +1,9 @@
-import type { CapacitorConfig } from "@capacitor/cli";
+import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: "com.pulseplan.app",
-  appName: "PulsePlan",
-  webDir: "dist"
+  appId: 'com.workoutPlanner001.app',
+  appName: 'Workout Planner',
+  webDir: 'dist'
 };
 
 export default config;

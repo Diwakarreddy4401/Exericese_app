@@ -196,7 +196,7 @@ export function PlanEditor() {
                     <span>
                       <span className="block font-semibold">{exercise.name}</span>
                       <span className="text-sm text-muted-foreground">
-                        {exercise.category} • {exercise.equipment}
+                        {exercise.targetMuscle || exercise.difficulty}
                       </span>
                     </span>
                     <Plus className="h-4 w-4" />
@@ -239,7 +239,6 @@ export function PlanEditor() {
                                 <div className="min-w-0 flex-1">
                                   <p className="font-bold">{item.exercise?.name ?? "Archived exercise"}</p>
                                   <div className="mt-1 flex flex-wrap gap-1">
-                                    <Badge>{item.exercise?.category ?? "Missing"}</Badge>
                                     <Badge>{item.exercise?.targetMuscle ?? "No muscle"}</Badge>
                                   </div>
                                 </div>
