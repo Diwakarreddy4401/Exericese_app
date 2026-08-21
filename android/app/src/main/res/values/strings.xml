@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">workout-planner</string>
-    <string name="title_activity_main">workout-planner</string>
+    <string name="app_name">Workout Planner</string>
+    <string name="title_activity_main">Workout Planner</string>
     <string name="package_name">com.workoutPlanner001.app</string>
     <string name="custom_url_scheme">com.workoutPlanner001.app</string>
 </resources>
