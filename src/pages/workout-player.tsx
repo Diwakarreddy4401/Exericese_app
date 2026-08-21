@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Check, FastForward, Pause, Play, Plus, SkipForward, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Capacitor } from "@capacitor/core";
-import { TextToSpeech } from "@capacitor-community/text-to-speech";
+import { QueueStrategy, TextToSpeech } from "@capacitor-community/text-to-speech";
 import { db, getPlanWithExercises, type CompletedExercise, type PlanWithExercises } from "@/lib/db";
 import { clamp, formatSeconds } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { BlobImage } from "@/components/blob-image";
 import { useAppStore } from "@/store/app-store";
 
 const isNative = Capacitor.isNativePlatform();
+const ZERO_CUE_ADVANCE_DELAY_MS = 700;
+const countdownWords = ["Zero", "One", "Two", "Three", "Four", "Five"] as const;
 
 function CircularTimer({ value, total, countdown }: { value: number; total: number; countdown: boolean }) {
   const size = 200;
@@ -56,6 +58,8 @@ function CircularTimer({ value, total, countdown }: { value: number; total: numb
 }
 
 type Mode = "exercise" | "rest";
+type NumberUpdate = number | ((value: number) => number);
+type SpeechKind = "announcement" | "countdown";
 
 function toCompleted(item: PlanWithExercises["exercises"][number], skipped: boolean): CompletedExercise {
   return {
@@ -87,7 +91,9 @@ export function WorkoutPlayer() {
   const finishedRef = useRef(false);
   const spokenCues = useRef(new Set<string>());
   const lastAnnouncement = useRef("");
-  const pendingSpeech = useRef<string | null>(null);
+  const speechRequestId = useRef(0);
+  const timeLeftRef = useRef(0);
+  const elapsedRef = useRef(0);
   const numericPlanId = Number(planId);
 
   const current = plan?.exercises[index];
@@ -95,23 +101,38 @@ export function WorkoutPlayer() {
   const progress = plan?.exercises.length ? Math.round(((index + (mode === "rest" ? 1 : 0)) / plan.exercises.length) * 100) : 0;
   const timedExercise = mode === "exercise" && Boolean(current?.duration);
 
-  function speak(message: string) {
+  function speak(message: string, kind: SpeechKind = "announcement") {
+    const text = message.trim();
+    if (!text) return;
+
+    const requestId = ++speechRequestId.current;
+
     if (isNative) {
       // Android / iOS: use native TTS engine (WebView has no speechSynthesis)
-      TextToSpeech.speak({
-        text: message,
-        lang: "en-US",
-        rate: 1.0,
-        pitch: 1.0,
-        volume: 1.0,
-      }).catch((err: unknown) => {
-        console.warn("[TTS] native speak error:", err);
-      });
+      void (async () => {
+        try {
+          if (kind === "countdown") {
+            await TextToSpeech.stop().catch(() => undefined);
+            if (requestId !== speechRequestId.current) return;
+          }
+
+          await TextToSpeech.speak({
+            text,
+            lang: "en-US",
+            rate: 1.0,
+            pitch: 1.0,
+            volume: 1.0,
+            queueStrategy: QueueStrategy.Flush,
+          });
+        } catch (err: unknown) {
+          console.warn("[TTS] native speak error:", err);
+        }
+      })();
     } else {
       // Web browser — use Web Speech API
       if (!("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(message);
+      const utterance = new SpeechSynthesisUtterance(text);
       utterance.rate = 0.92;
       utterance.pitch = 1;
       if (voiceName) {
@@ -121,6 +142,35 @@ export function WorkoutPlayer() {
       }
       window.speechSynthesis.speak(utterance);
     }
+  }
+
+  function updateTimeLeft(update: NumberUpdate) {
+    const nextValue = typeof update === "function" ? update(timeLeftRef.current) : update;
+    timeLeftRef.current = nextValue;
+    setTimeLeft(nextValue);
+  }
+
+  function updateElapsed(update: NumberUpdate) {
+    const nextValue = typeof update === "function" ? update(elapsedRef.current) : update;
+    elapsedRef.current = nextValue;
+    setElapsed(nextValue);
+  }
+
+  function getCountdownCue(previous: number, nextValue: number) {
+    if ((previous === 10 || nextValue === 10) && !spokenCues.current.has("ten")) {
+      spokenCues.current.add("ten");
+      return "Ten seconds";
+    }
+
+    if (nextValue <= 5 && nextValue >= 0) {
+      const key = `count-${nextValue}`;
+      if (!spokenCues.current.has(key)) {
+        spokenCues.current.add(key);
+        return countdownWords[nextValue];
+      }
+    }
+
+    return null;
   }
 
   function exerciseName(item?: PlanWithExercises["exercises"][number]) {
@@ -140,7 +190,7 @@ export function WorkoutPlayer() {
     if (!numericPlanId) return;
     void getPlanWithExercises(numericPlanId).then((loaded) => {
       setPlan(loaded);
-      setTimeLeft(loaded?.exercises[0]?.duration ?? 0);
+      updateTimeLeft(loaded?.exercises[0]?.duration ?? 0);
     });
   }, [numericPlanId]);
 
@@ -154,7 +204,6 @@ export function WorkoutPlayer() {
 
     if (mode === "exercise") {
       const prefix = index === 0 ? "Workout started. First exercise" : "Next exercise";
-      // speak(`${prefix}: ${exerciseName(current)}. ${targetCue(current)}.`);
       speak(`${prefix}: ${exerciseName(current)}.`);
       return;
     }
@@ -178,7 +227,7 @@ export function WorkoutPlayer() {
     };
   }, [keepScreenAwake]);
 
-  async function saveSession(finalCompleted = completed, finalSkipped = skipped, finalElapsed = elapsed) {
+  async function saveSession(finalCompleted = completed, finalSkipped = skipped, finalElapsed = elapsedRef.current) {
     if (!plan || finishedRef.current) return;
     finishedRef.current = true;
     setSaving(true);
@@ -209,7 +258,7 @@ export function WorkoutPlayer() {
     if (!plan || !current) return;
     if (next && current.rest > 0) {
       setMode("rest");
-      setTimeLeft(current.rest);
+      updateTimeLeft(current.rest);
       return;
     }
     const nextIndex = index + 1;
@@ -219,7 +268,7 @@ export function WorkoutPlayer() {
     }
     setIndex(nextIndex);
     setMode("exercise");
-    setTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
+    updateTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
   }
 
   function completeExercise() {
@@ -243,7 +292,7 @@ export function WorkoutPlayer() {
     }
     setIndex(nextIndex);
     setMode("exercise");
-    setTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
+    updateTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
   }
 
   function skipExercise() {
@@ -258,43 +307,34 @@ export function WorkoutPlayer() {
     }
     setIndex(nextIndex);
     setMode("exercise");
-    setTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
+    updateTimeLeft(plan.exercises[nextIndex]?.duration ?? 0);
   }
 
   useEffect(() => {
     if (!running || saving || !plan) return;
     const timer = window.setInterval(() => {
-      setElapsed((value) => value + 1);
+      updateElapsed((value) => value + 1);
       if (mode === "rest" || timedExercise) {
-        // Determine what to speak BEFORE updating state (state updaters must be pure)
-        let speechCue: string | null = null;
-        setTimeLeft((value) => {
-          const next = value - 1;
-          if (value === 11 && !spokenCues.current.has("ten")) {
-            spokenCues.current.add("ten");
-            speechCue = "Ten seconds";
-          }
-          if (next <= 5 && next >= 1 && !spokenCues.current.has(`count-${next}`)) {
-            spokenCues.current.add(`count-${next}`);
-            speechCue = String(next);
-          }
-          if (value <= 1) {
-            window.setTimeout(() => {
-              if (mode === "rest") advanceFromRest();
-              else completeExercise();
-            }, 0);
-            return 0;
-          }
-          return next;
-        });
-        // Speak AFTER the state updater returns — safe for Capacitor bridge
+        const previousTimeLeft = timeLeftRef.current;
+        const nextTimeLeft = Math.max(previousTimeLeft - 1, 0);
+        const speechCue = getCountdownCue(previousTimeLeft, nextTimeLeft);
+
+        updateTimeLeft(nextTimeLeft);
+
         if (speechCue) {
-          speak(speechCue);
+          speak(speechCue, "countdown");
+        }
+
+        if (previousTimeLeft <= 1) {
+          window.setTimeout(() => {
+            if (mode === "rest") advanceFromRest();
+            else completeExercise();
+          }, speechCue === countdownWords[0] ? ZERO_CUE_ADVANCE_DELAY_MS : 0);
         }
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [mode, plan, running, saving, timedExercise]);
+  }, [index, mode, plan, running, saving, timedExercise]);
 
   if (!plan) {
     return (
@@ -351,7 +391,7 @@ export function WorkoutPlayer() {
                   <FastForward className="h-4 w-4" />
                   Skip Rest
                 </Button>
-                <Button variant="outline" onClick={() => setTimeLeft((time) => time + 10)}>
+                <Button variant="outline" onClick={() => updateTimeLeft((time) => time + 10)}>
                   <Plus className="h-4 w-4" />
                   10s
                 </Button>
